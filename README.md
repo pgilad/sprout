@@ -110,4 +110,6 @@ Sprout uses **SvelteKit** and **Chart.js** in the browser. The **Rust** server u
 
 Vite forwards requests to the local API. If you set `SPROUT_ADDR` for the server, set `GROWTH_API_ORIGIN` for Vite to match.
 
-[GitHub Actions](.github/workflows/ci.yaml) runs the checks and tests on pushes and pull requests.
+[GitHub Actions](.github/workflows/ci.yaml) checks types, formatting, and lints, runs the app tests, and builds and starts the Docker image on Linux AMD64 and ARM64 on pushes and pull requests.
+
+Publish a GitHub release with a tag such as `v0.1.0` to publish both platforms under that tag on [Docker Hub](https://hub.docker.com/r/pgilad/sprout). The release that GitHub marks as latest also updates the Docker `latest` tag. Publishing uses the `DOCKERHUB_USERNAME` Actions variable and the `DOCKERHUB_TOKEN` Actions secret.
