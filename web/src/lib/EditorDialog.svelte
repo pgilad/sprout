@@ -6,7 +6,7 @@
   import { usesLength } from './growth-percentiles';
   import { dateLabel, genders, today } from './journal';
   import type { Child, Gender, Measurement } from './journal';
-  import { api, errorMessage, getWorkspace } from './workspace.svelte';
+  import { ApiRequestError, api, errorMessage, getWorkspace } from './workspace.svelte';
   import type { Editor } from './workspace.svelte';
 
   let { editor }: { editor: Editor } = $props();
@@ -125,7 +125,8 @@
         workspace.editor = null;
       }
     } catch (error) {
-      problem = errorMessage(error);
+      if (error instanceof ApiRequestError && error.status === 401) workspace.requireSignIn();
+      else problem = errorMessage(error);
     } finally {
       busy = false;
     }

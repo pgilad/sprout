@@ -1,9 +1,10 @@
-use std::{env, path::PathBuf, time::Duration};
+use std::{env, path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
     http::{StatusCode, header},
+    middleware,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -16,6 +17,8 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode},
 };
 use tower_http::services::{ServeDir, ServeFile};
+
+mod auth;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,7 +37,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
     sqlx::migrate!().run(&pool).await?;
 
-    let api = Router::new()
+    let oidc = auth::Oidc::from_env(pool.clone())?;
+    let journal = Router::new()
         .route("/journal", get(journal))
         .route("/children", axum::routing::post(create_child))
         .route(
@@ -53,6 +57,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .fallback(|| async { ApiError::not_found("API route not found.") })
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(pool);
+    let api = match oidc {
+        Some(oidc) => {
+            let oidc = Arc::new(oidc);
+            journal
+                .layer(middleware::from_fn_with_state(oidc.clone(), auth::guard))
+                .nest("/auth", oidc.routes())
+        }
+        None => journal.route("/auth/session", get(auth::disabled)),
+    }
+    .layer(middleware::from_fn(auth::private_response));
 
     let web = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("web/build");
     let index = ServeFile::new(web.join("index.html"));

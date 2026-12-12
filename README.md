@@ -8,7 +8,9 @@
 
 <p align="center">
   <a href="#run-locally">Run locally</a> ·
+  <a href="#run-with-docker">Docker</a> ·
   <a href="#read-the-charts">Read the charts</a> ·
+  <a href="#sign-in-with-pocket-id">Pocket ID</a> ·
   <a href="#development">Development</a>
 </p>
 
@@ -29,6 +31,22 @@ mise run start
 Open [Sprout](http://127.0.0.1:3000) and select **Add first child**. Set up a profile with a name, date of birth, gender, and an optional photo. Then select **Add measurement** and enter height in centimeters, weight in kilograms, or both.
 
 Each child has one entry per date. Use the measurement history to edit or delete an entry, or to fill in a value you missed. The first reading for each measure appears as a dot. A second reading adds a line.
+
+## Run with Docker
+
+Build and start Sprout from the project folder.
+
+```fish
+docker build --tag sprout-journal:local .
+docker run --rm --read-only \
+  --publish 127.0.0.1:3000:3000 \
+  --mount type=volume,source=sprout-data,target=/var/lib/sprout-journal \
+  sprout-journal:local
+```
+
+Open [Sprout](http://127.0.0.1:3000). Docker creates the `sprout-data` volume on the first run. Use the same volume each time you start Sprout to keep your journal.
+
+To use [Pocket ID](#sign-in-with-pocket-id), pass the settings with `--env-file` when you start the container. If you use a secret file or a private CA bundle, mount the file read-only and set its path inside the container.
 
 ## Read the charts
 
@@ -57,7 +75,27 @@ Each child has one entry per date. Use the measurement history to edit or delete
 
 Sprout stores profiles, measurements, and photos in one SQLite database. It uses `$XDG_DATA_HOME/sprout-journal/journal.sqlite3` or `~/.local/share/sprout-journal/journal.sqlite3` when `XDG_DATA_HOME` is unset. Set `SPROUT_DB` to use a different file.
 
-The server listens only on this computer by default. This version has no sign-in.
+The server listens only on this computer by default. Set `SPROUT_ADDR` to change the listen address.
+
+## Sign in with Pocket ID
+
+Sprout supports OpenID Connect (OIDC) for a shared household journal. Enable it before you make Sprout available outside your trusted network. Everyone who can sign in can view and edit the same journal.
+
+1. Serve Sprout and Pocket ID over HTTPS. For example, use `https://sprout.example.com` and `https://id.example.com`. The Sprout server must be able to reach Pocket ID at its issuer URL.
+2. In Pocket ID, create a **Confidential** client for Sprout. Set its callback URL to `https://sprout.example.com/api/auth/callback`. Sprout sends a PKCE challenge with every login.
+3. In the client’s access settings, select the groups that may use Sprout. Use the **Issuer**, **Client ID**, and **Client secret** from Pocket ID to set these variables on the Sprout server. [Pocket ID client setup](https://pocket-id.org/docs/setup/connect-an-app)
+
+| Variable | Value |
+| --- | --- |
+| `SPROUT_PUBLIC_URL` | The public origin for Sprout, such as `https://sprout.example.com`. Use the same address in the browser. |
+| `SPROUT_OIDC_ISSUER` | The **Issuer** from Pocket ID, such as `https://id.example.com`. |
+| `SPROUT_OIDC_CLIENT_ID` | The client ID for Sprout. |
+| `SPROUT_OIDC_CLIENT_SECRET` | The client secret. You can set `SPROUT_OIDC_CLIENT_SECRET_FILE` to read it from a secret file instead. |
+| `SPROUT_OIDC_CA_FILE` | Optional PEM certificate bundle if Pocket ID uses a private certificate authority. |
+
+Restart Sprout and select **Continue with Pocket ID**. Signing out closes the Sprout session. Access changes in Pocket ID apply the next time a user signs in. Sprout sessions last up to eight hours and end sooner if the ID token expires first.
+
+Leave the OIDC variables unset for local use without sign-in. Sprout reports incomplete OIDC settings at startup.
 
 ## Development
 

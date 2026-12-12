@@ -7,6 +7,17 @@ export type Editor =
   | { type: 'deleteChild'; child: Child }
   | { type: 'deleteMeasurement'; child: Child; measurement: Measurement };
 
+interface Session {
+  enabled: boolean;
+  authenticated: boolean;
+}
+
+export class ApiRequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   let response: Response;
   try {
@@ -28,7 +39,7 @@ export async function api<T>(path: string, method = 'GET', data?: unknown): Prom
     } else if (response.status === 422 || response.status === 400) {
       message = 'Check the dates and measurement values.';
     }
-    throw new Error(message);
+    throw new ApiRequestError(response.status, message);
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -39,19 +50,50 @@ export function errorMessage(error: unknown) {
 
 class Workspace {
   journal = $state<Journal | null>(null);
+  session = $state<Session | null>(null);
+  signingOut = $state(false);
   problem = $state('');
   editor = $state<Editor | null>(null);
   selected = $state<number[]>([]);
   notice = $state('');
   children = $derived(this.journal?.children ?? []);
   measurements = $derived(this.journal?.measurements ?? []);
+  needsSignIn = $derived(!!this.session?.enabled && !this.session.authenticated);
 
   async load() {
     this.problem = '';
     try {
+      this.session = await api<Session>('/auth/session');
+      if (this.needsSignIn) {
+        this.requireSignIn();
+        return;
+      }
       this.journal = await api<Journal>('/journal');
     } catch (error) {
-      this.problem = errorMessage(error);
+      if (error instanceof ApiRequestError && error.status === 401) this.requireSignIn();
+      else this.problem = errorMessage(error);
+    }
+  }
+
+  requireSignIn() {
+    this.session = { enabled: true, authenticated: false };
+    this.journal = null;
+    this.editor = null;
+    this.selected = [];
+    this.problem = '';
+    this.notice = '';
+  }
+
+  async signOut() {
+    if (this.signingOut) return;
+    this.signingOut = true;
+    try {
+      await api<void>('/auth/logout', 'POST');
+      this.requireSignIn();
+    } catch (error) {
+      this.notice = errorMessage(error);
+    } finally {
+      this.signingOut = false;
     }
   }
 
