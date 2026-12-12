@@ -1,4 +1,10 @@
-use std::{env, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    env, io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Json, Router,
@@ -11,6 +17,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{Datelike, NaiveDate, Utc};
 use image::codecs::webp::WebPDecoder;
+use openidconnect::reqwest;
 use serde::{Deserialize, Serialize};
 use sqlx::{
     FromRow, SqlitePool,
@@ -20,8 +27,18 @@ use tower_http::services::{ServeDir, ServeFile};
 
 mod auth;
 
+const HEALTH_PATH: &str = "/healthz";
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let address = env::var("SPROUT_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".to_owned());
+    if env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--healthcheck")
+    {
+        return healthcheck(&address).await;
+    }
+
     let db_path = database_path()?;
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -38,6 +55,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sqlx::migrate!().run(&pool).await?;
 
     let oidc = auth::Oidc::from_env(pool.clone())?;
+    let health = get(health).with_state(pool.clone());
     let journal = Router::new()
         .route("/journal", get(journal))
         .route("/children", axum::routing::post(create_child))
@@ -71,12 +89,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let web = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("web/build");
     let index = ServeFile::new(web.join("index.html"));
     let app = Router::new()
+        .route(HEALTH_PATH, health)
         .nest("/api", api)
         .route_service("/", index.clone())
         .route_service("/children/{id}", index)
         .fallback_service(ServeDir::new(web));
 
-    let address = env::var("SPROUT_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".to_owned());
     let listener = tokio::net::TcpListener::bind(&address).await?;
     println!("Sprout is listening at http://{}", listener.local_addr()?);
     axum::serve(listener, app)
@@ -84,6 +102,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    Ok(())
+}
+
+async fn health(State(db): State<SqlitePool>) -> StatusCode {
+    match sqlx::query("SELECT 1 FROM sqlite_schema LIMIT 1")
+        .fetch_optional(&db)
+        .await
+    {
+        Ok(_) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+async fn healthcheck(address: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let address = match address.parse::<SocketAddr>() {
+        Ok(mut socket) => {
+            match socket.ip() {
+                IpAddr::V4(ip) if ip.is_unspecified() => socket.set_ip(Ipv4Addr::LOCALHOST.into()),
+                IpAddr::V6(ip) if ip.is_unspecified() => socket.set_ip(Ipv6Addr::LOCALHOST.into()),
+                _ => {}
+            }
+            socket.to_string()
+        }
+        Err(_) => address.to_owned(),
+    };
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(2))
+        .build()?
+        .get(format!("http://{address}{HEALTH_PATH}"))
+        .send()
+        .await?;
+    if response.status() != StatusCode::NO_CONTENT {
+        return Err(
+            io::Error::other(format!("Health check returned {}.", response.status())).into(),
+        );
+    }
     Ok(())
 }
 

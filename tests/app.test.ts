@@ -76,6 +76,7 @@ test('serves the journal, corrects readings, and keeps them in SQLite after rest
   const profile = { name: 'Example', gender: 'girl', birthDate: '2018-04-09' };
 
   const saved = await withServer(database, async (origin) => {
+    assert.equal((await request(origin, '/healthz')).status, 204);
     const home = await request(origin, '/');
     assert.equal(home.status, 200);
     assert.match(await home.text(), /rel="manifest"/);
@@ -250,6 +251,7 @@ test('protects the journal and validates Pocket ID-style OIDC sessions', { timeo
   }
 
   const sessionCookie = await withServer(database, async (origin) => {
+    assert.equal((await request(origin, '/healthz')).status, 204);
     assert.deepEqual(await json(await request(origin, '/api/auth/session'), 200), { enabled: true, authenticated: false });
     const entries = await request(origin, '/api/journal');
     assert.equal(entries.headers.get('cache-control'), 'no-store');

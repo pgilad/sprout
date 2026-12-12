@@ -1,0 +1,29 @@
+[advisories]
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "The OIDC client uses RSA public keys to verify ID tokens. The advisory concerns private-key operations." },
+    { id = "RUSTSEC-2026-0543", reason = "This is a maintenance advisory. Sprout uses chrono dates for its SQLx models and OIDC session timestamps." },
+    { id = "RUSTSEC-2026-0555", reason = "This is a maintenance advisory. Sprout uses chrono-tz for calendar dates in Asia/Jerusalem." },
+]
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"

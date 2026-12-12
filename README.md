@@ -48,6 +48,8 @@ Open [Sprout](http://127.0.0.1:3000). Docker creates the `sprout-data` volume on
 
 To use [Pocket ID](#sign-in-with-pocket-id), pass the settings with `--env-file` when you start the container. If you use a secret file or a private CA bundle, mount the file read-only and set its path inside the container.
 
+See the [deployment guide](docs/deploy.md) for an HTTPS setup with Caddy, the container health check, and backup and restore commands.
+
 ## Read the charts
 
 <table>
@@ -110,6 +112,6 @@ Sprout uses **SvelteKit** and **Chart.js** in the browser. The **Rust** server u
 
 Vite forwards requests to the local API. If you set `SPROUT_ADDR` for the server, set `GROWTH_API_ORIGIN` for Vite to match.
 
-[GitHub Actions](.github/workflows/ci.yaml) checks types, formatting, and lints, runs the app tests, and builds and starts the Docker image on Linux AMD64 and ARM64 on pushes and pull requests.
+[GitHub Actions](.github/workflows/ci.yaml) checks dependencies, types, formatting, and lints, runs the app tests, and builds and starts the Docker image on Linux AMD64 and ARM64 on pushes and pull requests.
 
-Publish a GitHub release with a tag such as `v0.1.0` to publish both platforms under that tag on [Docker Hub](https://hub.docker.com/r/pgilad/sprout). The release that GitHub marks as latest also updates the Docker `latest` tag. Publishing uses the `DOCKERHUB_USERNAME` Actions variable and the `DOCKERHUB_TOKEN` Actions secret.
+Publish a GitHub release with a tag such as `v0.1.0` to publish both platforms under that tag on [Docker Hub](https://hub.docker.com/r/pgilad/sprout). Keep version tags immutable and allow `latest` to change. The workflow updates `latest` when GitHub marks the release as latest. If that update fails, select **Re-run failed jobs** in GitHub Actions. The job checks and reuses the published version tag. Publishing uses the `DOCKERHUB_USERNAME` Actions variable and the `DOCKERHUB_TOKEN` Actions secret.
