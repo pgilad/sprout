@@ -1,0 +1,75 @@
+<p align="center">
+  <img src="web/static/icons/sprout-192.png" alt="Sprout’s storybook giraffe" width="104" height="104">
+</p>
+
+<h1 align="center">Sprout</h1>
+
+<p align="center">A local growth journal for families. Track height and weight and see how each child grows over time.</p>
+
+<p align="center">
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#read-the-charts">Read the charts</a> ·
+  <a href="#development">Development</a>
+</p>
+
+![Sprout overview with an illustrated giraffe and rabbit, two example children’s height curves, and their latest measurements](docs/images/growth-overview.png)
+
+*The screenshots use fictional profiles and measurements.*
+
+## Run locally
+
+Install [mise](https://mise.jdx.dev/) and run these commands from the project folder.
+
+```fish
+mise install
+mise run setup
+mise run start
+```
+
+Open [Sprout](http://127.0.0.1:3000) and select **Add first child**. Set up a profile with a name, date of birth, gender, and an optional photo. Then select **Add measurement** and enter height in centimeters, weight in kilograms, or both.
+
+Each child has one entry per date. Use the measurement history to edit or delete an entry, or to fill in a value you missed. The first reading for each measure appears as a dot. A second reading adds a line.
+
+## Read the charts
+
+<table>
+  <tr>
+    <td valign="top">
+      <h3>Compare measurements</h3>
+      <p>Select one child, several children, or <strong>All children</strong> on the same chart.</p>
+      <ul>
+        <li><strong>By age</strong> puts readings taken at the same age side by side.</li>
+        <li><strong>By date</strong> shows when you took each reading.</li>
+        <li><strong>Since first entry</strong> starts each child at zero and shows the change from their first reading. Use it when children have large age gaps.</li>
+      </ul>
+      <h3>See estimated percentiles</h3>
+      <p>Switch between <strong>Measurements</strong> and <strong>Percentiles</strong>. Sprout shows the percentile in parentheses next to eligible readings in the latest measurements and history.</p>
+      <p>The 50th percentile is the midpoint for that age and sex in the reference. Sprout uses the WHO tables specified by Israel’s Ministry of Health. The tables cover height through 19 years 0 months and weight through 10 years 0 months.</p>
+      <p><a href="web/src/lib/reference/README.md">Growth reference sources</a></p>
+    </td>
+    <td valign="top">
+      <img src="docs/images/mobile-percentiles.png" alt="Mobile profile for the fictional child Nia, with her height percentile chart" width="265">
+    </td>
+  </tr>
+</table>
+
+## Where your data lives
+
+Sprout stores profiles, measurements, and photos in one SQLite database. It uses `$XDG_DATA_HOME/sprout-journal/journal.sqlite3` or `~/.local/share/sprout-journal/journal.sqlite3` when `XDG_DATA_HOME` is unset. Set `SPROUT_DB` to use a different file.
+
+The server listens only on this computer by default. This version has no sign-in.
+
+## Development
+
+Sprout uses **SvelteKit** and **Chart.js** in the browser. The **Rust** server uses **Axum** for HTTP and **SQLx** for SQLite. In a production build, the same server serves the interface and the API. SQLite migrations run at startup.
+
+| Command | Use |
+| --- | --- |
+| `mise run api` | Start the Rust API for local development. |
+| `mise run web` | Start Vite in a second terminal to see frontend changes as you work. |
+| `mise run check` | Check frontend types and Rust code, and test the percentile calculation. |
+| `mise run test` | Build the app and test the HTTP API with a temporary database. |
+
+Vite forwards requests to the local API. If you set `SPROUT_ADDR` for the server, set `GROWTH_API_ORIGIN` for Vite to match.
+
+[GitHub Actions](.github/workflows/ci.yaml) runs the checks and tests on pushes and pull requests.

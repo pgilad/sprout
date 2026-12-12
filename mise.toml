@@ -1,0 +1,32 @@
+[tools]
+node = "26.14.0"
+rust = { version = "1.100.1", profile = "minimal", components = ["rustfmt", "clippy"] }
+
+[tasks.setup]
+description = "Install the web dependencies"
+run = "npm ci --prefix web"
+
+[tasks.build]
+description = "Build the web app and the release server"
+run = ["npm run build --prefix web", "cargo build --release --locked"]
+
+[tasks.start]
+description = "Build the web app and start the local server"
+run = ["npm run build --prefix web", "cargo run --locked"]
+
+[tasks.api]
+description = "Start the API for development"
+run = "cargo run --locked"
+
+[tasks.web]
+description = "Start the frontend development server"
+run = "npm run dev --prefix web"
+
+[tasks.check]
+description = "Check the frontend and backend"
+run = ["npm run check --prefix web", "node --test web/test/*.test.ts", "cargo fmt --check", "cargo clippy --locked --all-targets -- -D warnings"]
+
+[tasks.test]
+description = "Build the app and test it over HTTP"
+depends = ["build"]
+run = "node --test tests/app.test.ts"
