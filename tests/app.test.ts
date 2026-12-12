@@ -11,7 +11,7 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Child, Journal, Measurement } from '../web/src/lib/journal.ts';
 
-const executable = fileURLToPath(new URL('../target/release/sprout-journal', import.meta.url));
+const executable = fileURLToPath(new URL('../target/release/sprout', import.meta.url));
 const pixel = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQ7aL3v/+BiOh/AAA=', 'base64');
 
 async function withServer<T>(database: string, run: (origin: string) => Promise<T>, settings: NodeJS.ProcessEnv = {}) {

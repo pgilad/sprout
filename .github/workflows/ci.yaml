@@ -57,14 +57,14 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           provenance: false
-          tags: sprout-journal:ci
+          tags: sprout:ci
           cache-from: type=gha,scope=sprout-${{ matrix.arch }}
           cache-to: type=gha,scope=sprout-${{ matrix.arch }},mode=max
       - name: Check the web page and API in the container
         shell: bash
         run: |
           container=$(docker run --detach --read-only --publish 127.0.0.1::3000 \
-            --mount type=volume,destination=/var/lib/sprout-journal sprout-journal:ci)
+            --mount type=volume,destination=/var/lib/sprout-journal sprout:ci)
           trap 'docker logs "$container"; docker rm --force --volumes "$container" >/dev/null' EXIT
           address=$(docker port "$container" 3000/tcp)
 

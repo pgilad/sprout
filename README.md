@@ -37,11 +37,11 @@ Each child has one entry per date. Use the measurement history to edit or delete
 Build and start Sprout from the project folder.
 
 ```fish
-docker build --tag sprout-journal:local .
+docker build --tag sprout:local .
 docker run --rm --read-only \
   --publish 127.0.0.1:3000:3000 \
   --mount type=volume,source=sprout-data,target=/var/lib/sprout-journal \
-  sprout-journal:local
+  sprout:local
 ```
 
 Open [Sprout](http://127.0.0.1:3000). Docker creates the `sprout-data` volume on the first run. Use the same volume each time you start Sprout to keep your journal.

@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 WORKDIR /app
-COPY --from=server-build /app/target/release/sprout-journal /usr/local/bin/sprout-journal
+COPY --from=server-build /app/target/release/sprout /usr/local/bin/sprout
 # The server resolves the web build relative to the compile-time project path.
 COPY --from=web-build /app/web/build ./web/build/
 COPY --from=server-build --chown=65532:65532 /data/ /var/lib/sprout-journal/
@@ -29,4 +29,4 @@ USER 65532:65532
 EXPOSE 3000
 # Use the signal that starts the server's graceful shutdown.
 STOPSIGNAL SIGINT
-ENTRYPOINT ["/usr/local/bin/sprout-journal"]
+ENTRYPOINT ["/usr/local/bin/sprout"]
