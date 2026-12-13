@@ -1,6 +1,7 @@
 **
 !Cargo.toml
 !Cargo.lock
+!LICENSE
 !migrations/*.sql
 !src/**
 !web/package.json
