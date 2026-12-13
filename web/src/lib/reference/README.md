@@ -1,4 +1,10 @@
-# WHO height and weight references
+# Growth charts
+
+You can compare one or more children on the same chart. **By age** compares readings at the same age. **By date** shows when you took each reading. **Since first entry** shows how much each child has grown since their first reading.
+
+Switch to **Percentiles** to see how readings compare with the reference for the same age and sex. The 50th percentile is the midpoint. You can also see estimates beside eligible readings in the latest measurements and history. The reference covers height through age 19 and weight through age 10. [Mobile example](../../../../docs/images/mobile-percentiles.png)
+
+## Sources
 
 `who-growth.json` contains the World Health Organization’s published L, M, and S coefficients for the boys’ and girls’ charts. Each row contains the power, median, and spread in that order. Daily rows start at day zero. Monthly rows start at month 61. The app uses the coefficients to estimate percentiles for the age on the measurement date.
 
