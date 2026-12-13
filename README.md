@@ -40,7 +40,7 @@ Build and start Sprout from the project folder.
 docker build --tag sprout:local .
 docker run --rm --read-only \
   --publish 127.0.0.1:3000:3000 \
-  --mount type=volume,source=sprout-data,target=/var/lib/sprout-journal \
+  --mount type=volume,source=sprout-data,target=/var/lib/sprout \
   sprout:local
 ```
 
@@ -75,7 +75,7 @@ See the [deployment guide](docs/deploy.md) for an HTTPS setup with Caddy, the co
 
 ## Where your data lives
 
-Sprout stores profiles, measurements, and photos in one SQLite database. It uses `$XDG_DATA_HOME/sprout-journal/journal.sqlite3` or `~/.local/share/sprout-journal/journal.sqlite3` when `XDG_DATA_HOME` is unset. Set `SPROUT_DB` to use a different file.
+Sprout stores profiles, measurements, and photos in one SQLite database. It uses `$XDG_DATA_HOME/sprout/journal.sqlite3` or `~/.local/share/sprout/journal.sqlite3` when `XDG_DATA_HOME` is unset. If you already have a database at another path, set `SPROUT_DB` to that file to keep using it.
 
 The server listens only on this computer by default. Set `SPROUT_ADDR` to change the listen address.
 

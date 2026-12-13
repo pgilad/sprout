@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           container=$(docker run --detach --read-only --publish 127.0.0.1::3000 \
-            --mount type=volume,destination=/var/lib/sprout-journal sprout:ci)
+            --mount type=volume,destination=/var/lib/sprout sprout:ci)
           trap 'docker logs "$container"; docker rm --force --volumes "$container" >/dev/null' EXIT
           address=$(docker port "$container" 3000/tcp)
 

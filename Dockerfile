@@ -25,10 +25,10 @@ WORKDIR /app
 COPY --from=server-build /app/target/release/sprout /usr/local/bin/sprout
 # The server resolves the web build relative to the compile-time project path.
 COPY --from=web-build /app/web/build ./web/build/
-COPY --from=server-build --chown=65532:65532 /data/ /var/lib/sprout-journal/
+COPY --from=server-build --chown=65532:65532 /data/ /var/lib/sprout/
 
 ENV SPROUT_ADDR=0.0.0.0:3000 \
-    SPROUT_DB=/var/lib/sprout-journal/journal.sqlite3
+    SPROUT_DB=/var/lib/sprout/journal.sqlite3
 USER 65532:65532
 EXPOSE 3000
 # Use the signal that starts the server's graceful shutdown.

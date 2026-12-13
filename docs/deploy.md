@@ -29,7 +29,7 @@ Start Sprout from that directory. Use a published [version tag](https://hub.dock
 docker run --detach --name sprout --restart unless-stopped --read-only \
   --publish 127.0.0.1:3000:3000 \
   --env-file sprout.env \
-  --mount 'type=volume,source=sprout-data,target=/var/lib/sprout-journal' \
+  --mount 'type=volume,source=sprout-data,target=/var/lib/sprout' \
   --mount "type=bind,source=$PWD/oidc-client-secret,target=/run/secrets/oidc-client-secret,readonly" \
   pgilad/sprout:v0.1.0
 ```

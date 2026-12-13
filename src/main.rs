@@ -152,7 +152,7 @@ fn database_path() -> Result<PathBuf, std::io::Error> {
         .filter(|path| path.is_absolute())
         .or_else(|| env::home_dir().map(|path| path.join(".local/share")))
         .ok_or_else(|| std::io::Error::other("Set SPROUT_DB or XDG_DATA_HOME."))?;
-    Ok(data_home.join("sprout-journal/journal.sqlite3"))
+    Ok(data_home.join("sprout/journal.sqlite3"))
 }
 
 #[derive(FromRow, Serialize)]
