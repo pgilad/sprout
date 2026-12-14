@@ -25,7 +25,8 @@ use crate::ApiError;
 const LOGIN_COOKIE: &str = "__Host-sprout_login";
 const SESSION_COOKIE: &str = "__Host-sprout_session";
 const LOGIN_SECONDS: i64 = 600;
-const SESSION_SECONDS: i64 = 8 * 60 * 60;
+const SESSION_IDLE_SECONDS: i64 = 24 * 60 * 60;
+const SESSION_MAX_SECONDS: i64 = 30 * 24 * 60 * 60;
 const CALLBACK_PATH: &str = "/api/auth/callback";
 const SIGN_IN_FAILED: &str = "/?signin=failed";
 
@@ -174,12 +175,29 @@ impl Oidc {
             return Ok(false);
         };
         Ok(sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM oidc_sessions WHERE session_key = ? AND expires_at > ?)",
+            "SELECT EXISTS(SELECT 1 FROM oidc_sessions
+                           WHERE session_key = ? AND expires_at > unixepoch()
+                             AND idle_expires_at > unixepoch())",
         )
         .bind(key)
-        .bind(now())
         .fetch_one(&self.db)
         .await?)
+    }
+
+    async fn renew_session(&self, jar: &CookieJar) -> Result<bool, ApiError> {
+        let Some(key) = self.cookie_key(jar, SESSION_COOKIE) else {
+            return Ok(false);
+        };
+        let updated = sqlx::query(
+            "UPDATE oidc_sessions
+             SET idle_expires_at = min(expires_at, max(idle_expires_at, unixepoch() + ?))
+             WHERE session_key = ? AND expires_at > unixepoch() AND idle_expires_at > unixepoch()",
+        )
+        .bind(SESSION_IDLE_SECONDS)
+        .bind(key)
+        .execute(&self.db)
+        .await?;
+        Ok(updated.rows_affected() > 0)
     }
 
     fn check_origin(&self, headers: &HeaderMap) -> Result<(), ApiError> {
@@ -262,21 +280,23 @@ pub async fn guard(
     request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    if !oidc
-        .signed_in(&CookieJar::from_headers(request.headers()))
-        .await?
-    {
+    let origin = match *request.method() {
+        Method::GET | Method::HEAD | Method::OPTIONS => Ok(()),
+        _ => oidc.check_origin(request.headers()),
+    };
+    let jar = CookieJar::from_headers(request.headers());
+    let authenticated = if origin.is_ok() {
+        oidc.renew_session(&jar).await?
+    } else {
+        oidc.signed_in(&jar).await?
+    };
+    if !authenticated {
         return Err(ApiError(
             StatusCode::UNAUTHORIZED,
             "Sign in to open the journal.",
         ));
     }
-    if !matches!(
-        *request.method(),
-        Method::GET | Method::HEAD | Method::OPTIONS
-    ) {
-        oidc.check_origin(request.headers())?;
-    }
+    origin?;
     Ok(next.run(request).await)
 }
 
@@ -407,35 +427,38 @@ async fn callback(
         return Ok((jar, Redirect::to(SIGN_IN_FAILED)));
     }
 
-    let Ok(expires_at) = exchange(&oidc, code, attempt.nonce, attempt.verifier).await else {
+    if exchange(&oidc, code, attempt.nonce, attempt.verifier)
+        .await
+        .is_err()
+    {
         eprintln!("OIDC code exchange or ID token validation failed.");
-        return Ok((jar, Redirect::to(SIGN_IN_FAILED)));
-    };
-    let issued_at = now();
-    let expires_at = expires_at.min(issued_at + SESSION_SECONDS);
-    let lifetime = expires_at - issued_at;
-    if lifetime <= 0 {
         return Ok((jar, Redirect::to(SIGN_IN_FAILED)));
     }
 
     let token = random_token();
     let mut transaction = oidc.db.begin().await?;
-    sqlx::query("DELETE FROM oidc_sessions WHERE expires_at <= ? OR session_key = ?")
-        .bind(issued_at)
-        .bind(oidc.cookie_key(&jar, SESSION_COOKIE))
-        .execute(&mut *transaction)
-        .await?;
-    sqlx::query("INSERT INTO oidc_sessions (session_key, expires_at) VALUES (?, ?)")
-        .bind(oidc.key(&token))
-        .bind(expires_at)
-        .execute(&mut *transaction)
-        .await?;
+    sqlx::query(
+        "DELETE FROM oidc_sessions
+         WHERE expires_at <= unixepoch() OR idle_expires_at <= unixepoch() OR session_key = ?",
+    )
+    .bind(oidc.cookie_key(&jar, SESSION_COOKIE))
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO oidc_sessions (session_key, expires_at, idle_expires_at)
+         VALUES (?, unixepoch() + ?, unixepoch() + ?)",
+    )
+    .bind(oidc.key(&token))
+    .bind(SESSION_MAX_SECONDS)
+    .bind(SESSION_IDLE_SECONDS)
+    .execute(&mut *transaction)
+    .await?;
     transaction.commit().await?;
-    let jar = jar.add(cookie(SESSION_COOKIE, token, lifetime));
+    let jar = jar.add(cookie(SESSION_COOKIE, token, SESSION_MAX_SECONDS));
     Ok((jar, Redirect::to(&attempt.return_path)))
 }
 
-async fn exchange(oidc: &Oidc, code: String, nonce: String, verifier: String) -> Result<i64, ()> {
+async fn exchange(oidc: &Oidc, code: String, nonce: String, verifier: String) -> Result<(), ()> {
     let client = oidc.discover().await?;
     let tokens = client
         .exchange_code(AuthorizationCode::new(code))
@@ -447,8 +470,8 @@ async fn exchange(oidc: &Oidc, code: String, nonce: String, verifier: String) ->
     let id_token = tokens.id_token().ok_or(())?;
     let verifier = client.id_token_verifier();
     let nonce = Nonce::new(nonce);
-    let claims = id_token.claims(&verifier, &nonce).map_err(|_| ())?;
-    Ok(claims.expiration().timestamp())
+    id_token.claims(&verifier, &nonce).map_err(|_| ())?;
+    Ok(())
 }
 
 async fn logout(

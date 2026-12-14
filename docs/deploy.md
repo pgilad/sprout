@@ -53,7 +53,7 @@ docker run --detach --name sprout --restart unless-stopped --read-only \
   sprout:local
 ```
 
-Open your Sprout address and select **Continue with Pocket ID**. Signing out closes the Sprout session. Access changes in Pocket ID apply the next time a user signs in. Sprout sessions last up to eight hours and end sooner if the ID token expires first.
+Open your Sprout address and select **Continue with Pocket ID**. Sprout checks the Pocket ID token at sign-in. Each authenticated journal request starts a new 24-hour idle period. The Sprout session ends after 24 hours without a journal request or 30 days after sign-in, whichever comes first. Signing out ends the session immediately. Access changes in Pocket ID apply the next time a user signs in.
 
 For local use without sign-in, omit the Pocket ID settings. Sprout reports incomplete sign-in settings at startup. Use `SPROUT_ADDR` if you need to change the server’s listen address.
 

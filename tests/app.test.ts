@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Child, Journal, Measurement } from '../web/src/lib/journal.ts';
@@ -209,6 +210,8 @@ async function testIssuer(t: TestContext) {
 test('protects the journal and validates Pocket ID-style OIDC sessions', { timeout: 25_000 }, async (t) => {
   const provider = await testIssuer(t);
   const database = await temporaryDatabase(t);
+  const idleSeconds = 24 * 60 * 60;
+  const maxSeconds = 30 * 24 * 60 * 60;
   const settings = {
     SPROUT_PUBLIC_URL: publicUrl,
     SPROUT_OIDC_ISSUER: provider.issuer,
@@ -279,6 +282,11 @@ test('protects the journal and validates Pocket ID-style OIDC sessions', { timeo
     const signedIn = await fetch(attempt.callback, { redirect: 'manual', headers: { cookie: attempt.cookie } });
     assert.equal(signedIn.headers.get('location'), '/children/1');
     const session = secureCookie(signedIn, '__Host-sprout_session');
+    const sessionHeader = signedIn.headers.getSetCookie().find((value) => value.startsWith(session + ';'));
+    assert.ok(sessionHeader?.split('; ').includes(`Max-Age=${maxSeconds}`));
+    using db = new DatabaseSync(database);
+    const initial = db.prepare('SELECT expires_at - idle_expires_at AS gap FROM oidc_sessions').get();
+    assert.equal(initial?.gap, maxSeconds - idleSeconds);
     const replay = await fetch(attempt.callback, { redirect: 'manual', headers: { cookie: attempt.cookie } });
     assert.equal(replay.headers.get('location'), '/?signin=failed');
 
@@ -300,8 +308,35 @@ test('protects the journal and validates Pocket ID-style OIDC sessions', { timeo
 
   await withServer(database, async (origin) => {
     const headers = { cookie: sessionCookie };
-    assert.deepEqual(await json(await fetch(origin + '/api/auth/session', { headers }), 200), { enabled: true, authenticated: true });
+    const status = async () => json(await fetch(origin + '/api/auth/session', { headers }), 200);
+    using db = new DatabaseSync(database);
+    const deadlines = db.prepare('SELECT expires_at, idle_expires_at FROM oidc_sessions');
+    db.exec('UPDATE oidc_sessions SET idle_expires_at = unixepoch() + 60');
+    const before = deadlines.get();
+    assert.deepEqual(await status(), { enabled: true, authenticated: true });
+    await json(await fetch(origin + '/api/children', { method: 'POST', headers }), 403);
+    assert.deepEqual(deadlines.get(), before);
+
+    const renewalStarted = Math.floor(Date.now() / 1000);
     await json<Journal>(await fetch(origin + '/api/journal', { headers }), 200);
+    const renewed = deadlines.get();
+    assert.equal(renewed?.expires_at, before?.expires_at);
+    assert.ok(Number(renewed?.idle_expires_at) >= renewalStarted + idleSeconds);
+    assert.ok(Number(renewed?.idle_expires_at) <= Math.floor(Date.now() / 1000) + idleSeconds);
+
+    const setDeadlines = db.prepare('UPDATE oidc_sessions SET expires_at = unixepoch() + ?, idle_expires_at = unixepoch() + ?');
+    setDeadlines.run(60, 30);
+    await json<Journal>(await fetch(origin + '/api/journal', { headers }), 200);
+    const capped = deadlines.get();
+    assert.equal(capped?.expires_at, capped?.idle_expires_at);
+
+    for (const [maxRemaining, idleRemaining] of [[60, 0], [0, 60]]) {
+      setDeadlines.run(maxRemaining, idleRemaining);
+      assert.deepEqual(await status(), { enabled: true, authenticated: false });
+      await json(await fetch(origin + '/api/journal', { headers }), 401);
+    }
+
+    setDeadlines.run(60, 60);
     await json(await fetch(origin + '/api/auth/logout', { method: 'POST', headers }), 403);
     const logout = await fetch(origin + '/api/auth/logout', { method: 'POST', headers: { ...headers, origin: publicUrl } });
     assert.equal(logout.status, 204);
